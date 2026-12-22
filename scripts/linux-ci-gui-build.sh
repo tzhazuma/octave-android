@@ -326,7 +326,7 @@ build_gl4es() {
   # libGL.so.1 is never extracted by Android's packager; Qt/Octave link -lGL.
   sed -i 's/SUFFIX "\.so\.1"/SUFFIX ".so"/' src/CMakeLists.txt
   # gl4es' glext.h declares glShaderSource with a non-const pointee; Qt's GLES header uses const.
-  sed -i -E 's/const GLchar\*\* string/const GLchar* const* string/g; s/const GLchar \*\*string/const GLchar * const *string/g' include/gl4es/glext.h 2>/dev/null || true
+  sed -i 's/const GLchar\* \*string/const GLchar * const *string/g' include/gl4es/glext.h 2>/dev/null || true
   rm -rf build-android
   cmake -S . -B build-android -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake" \
@@ -361,7 +361,7 @@ build_shim() {
 }
 
 build_fftw() {
-  if [ -f "$P/fftw/lib/libfftw3.so" ] && [ -f "$P/fftw/lib/libfftw3f.so" ] && [ -f "$P/fftw/lib/libfftw3_threads.so" ] && [ -f "$P/fftw/lib/libfftw3f_threads.so" ]; then echo "[fftw] cached"; return 0; fi
+  if [ -f "$P/fftw/lib/libfftw3.so" ] && [ -f "$P/fftw/lib/libfftw3_threads.so" ]; then echo "[fftw] cached"; return 0; fi
   rm -f "$LOGS/fftw_configure.log" "$LOGS/fftw_make.log" "$LOGS/fftw_install.log"
   JOBS="$JOBS" bash "$REPO_DIR/scripts/build_fftw.sh" >> "$LOGS/dep_fftw_script.log" 2>&1
   echo "[fftw] OK $(ls "$P/fftw/lib"/*.so | wc -l) libs"
@@ -409,6 +409,30 @@ build_gnuplot() {
   echo "[gnuplot] OK $(ls -la src/gnuplot)"
 }
 
+build_fftwf() {
+  if [ -f "$P/fftw/lib/libfftw3f.so" ] && [ -f "$P/fftw/lib/libfftw3f_threads.so" ]; then echo "[fftw3f] cached"; return 0; fi
+  # FFTW refuses out-of-tree builds, so the single-precision pass uses a freshly
+  # extracted copy of the same tarball (also avoids touching the configured double tree).
+  local FS="$SRC/fftw-3.3.10-float"
+  if [ ! -f "$FS/configure" ]; then
+    rm -rf "$FS" "$SRC/_fftwf_extract"
+    mkdir -p "$SRC/_fftwf_extract"
+    tar -xzf "$DL/fftw-3.3.10.tar.gz" -C "$SRC/_fftwf_extract"
+    mv "$SRC/_fftwf_extract/fftw-3.3.10" "$FS"
+    rmdir "$SRC/_fftwf_extract"
+  fi
+  cd "$FS"
+  export AR="$AR_TARGET" RANLIB="$RANLIB_TARGET" STRIP="$STRIP_TARGET" NM="$NM"
+  ./configure --host=aarch64-linux-android --prefix="$P/fftw" \
+    --enable-shared --disable-static --enable-threads --disable-fortran --enable-float \
+    host_alias=aarch64-linux-android CC="$CC_TARGET" CFLAGS="-O2 -fPIC" \
+    LDFLAGS="$ANDROID_LDFLAGS" > "$LOGS/fftwf_configure.log" 2>&1 || { echo "fftw3f configure failed"; tail -30 "$LOGS/fftwf_configure.log"; return 1; }
+  make -j"$JOBS" > "$LOGS/fftwf_make.log" 2>&1 || { echo "fftw3f make failed"; tail -30 "$LOGS/fftwf_make.log"; return 1; }
+  make install >> "$LOGS/fftwf_make.log" 2>&1 || { echo "fftw3f install failed"; tail -30 "$LOGS/fftwf_make.log"; return 1; }
+  ls -la "$P/fftw/lib/libfftw3f.so" "$P/fftw/lib/libfftw3f_threads.so" >/dev/null || { echo "fftw3f libs missing after install"; tail -20 "$LOGS/fftwf_make.log"; return 1; }
+  echo "[fftw3f] OK $(ls "$P/fftw/lib" | grep fftw3f | tr '\n' ' ')"
+}
+
 stage_deps() {
   stage_progress "Building deps: zlib pcre2 qhull glpk libiconv fastfloat complexmath gl4es glu shim fftw openblas gnuplot"
   build_zlib
@@ -430,7 +454,8 @@ stage_deps() {
   build_shim
   stage_progress "glu + atomic-shim done"
   build_fftw
-  stage_progress "fftw done"
+  build_fftwf
+  stage_progress "fftw + fftw3f done"
   build_openblas
   stage_progress "openblas done"
   build_gnuplot
@@ -461,6 +486,13 @@ stage_configure() {
     echo "applied octave-android-gles-surface-format.patch"
   else
     echo "SKIP octave-android-gles-surface-format.patch (already applied or does not fit)"
+  fi
+
+  # gl4es' glext.h declares glShaderSource with non-const pointee; Qt's GLES header uses const.
+  # (Idempotent: the cached gl4es source tree may predate the build-time sed.)
+  if [ -f "$GL4ES/include/gl4es/glext.h" ]; then
+    sed -i 's/const GLchar\* \*string/const GLchar * const *string/g' "$GL4ES/include/gl4es/glext.h"
+    echo "glext glShaderSource decls: $(grep -c 'const GLchar \* const \*string' "$GL4ES/include/gl4es/glext.h")"
   fi
 
   export CC="$TC/bin/aarch64-linux-android${ANDROID_API}-clang"
