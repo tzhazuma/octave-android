@@ -70,7 +70,10 @@ stage_progress() {
 }
 
 fetch() { # fetch <url> <filename> [sha256-optional]
-  local url="$1" name="$2" sha="${3:-}" f="$DL/$name"
+  local url="$1"
+  local name="$2"
+  local sha="${3:-}"
+  local f="$DL/$name"
   if [ ! -s "$f" ]; then
     echo "[fetch] $name"
     curl -fL --retry 5 --retry-delay 3 --retry-connrefused --connect-timeout 30 --max-time 1800 \
