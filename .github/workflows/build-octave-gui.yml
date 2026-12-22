@@ -87,32 +87,28 @@ jobs:
           mkdir -p "$W/qt"
           export QT_ANDROID="$W/qt/6.8.3/android_arm64_v8a"
           export QT_HOST="$W/qt/6.8.3/gcc_64"
-          if ! find "$QT_HOST" -maxdepth 3 -name moc -type f 2>/dev/null | grep -q .; then
-            echo "== host Qt modules =="
-            aqt list-qt linux desktop --modules 6.8.3 linux_gcc_64 | tr ' ' '\n' | grep -i -E 'qttools|qt5compat' || true
-            HOST_MODS=$(aqt list-qt linux desktop --modules 6.8.3 linux_gcc_64 | tr ' ' '\n' | grep -E '^qttools$' | tr '\n' ' ' || true)
-            if [ -n "$HOST_MODS" ]; then
-              aqt install-qt linux desktop 6.8.3 linux_gcc_64 -O "$W/qt" --archives qtbase icu -m $HOST_MODS
-            else
-              aqt install-qt linux desktop 6.8.3 linux_gcc_64 -O "$W/qt" --archives qtbase icu
-            fi
+          # host Qt: qtbase provides moc/uic/rcc, icu for the host config, qttools provides
+          # lrelease + qhelpgenerator (Octave's configure requires them).
+          if ! find "$QT_HOST" -maxdepth 3 -name lrelease -type f 2>/dev/null | grep -q . || \
+             ! find "$QT_HOST" -maxdepth 3 -name qhelpgenerator -type f 2>/dev/null | grep -q . || \
+             ! find "$QT_HOST" -maxdepth 3 -name moc -type f 2>/dev/null | grep -q .; then
+            aqt install-qt linux desktop 6.8.3 linux_gcc_64 -O "$W/qt" --archives qtbase icu qttools
           fi
-          if [ ! -d "$QT_ANDROID/include/QtWidgets" ]; then
-            echo "== android Qt modules =="
-            aqt list-qt linux android --modules 6.8.3 android_arm64_v8a | tr ' ' '\n' | grep -i -E 'qttools|qt5compat' || true
-            AND_MODS=$(aqt list-qt linux android --modules 6.8.3 android_arm64_v8a | tr ' ' '\n' | grep -E '^(qttools|qt5compat)$' | tr '\n' ' ' || true)
-            echo "Installing android modules: [$AND_MODS]"
-            # shellcheck disable=SC2086
-            aqt install-qt linux android 6.8.3 android_arm64_v8a -O "$W/qt" -m $AND_MODS
+          # Android Qt: base install already ships qttools (QtHelp) and qtsvg; qt5compat
+          # (QtCore5Compat) is a separate add-on module.
+          if [ ! -d "$QT_ANDROID/include/QtCore5Compat" ] || [ ! -d "$QT_ANDROID/include/QtWidgets" ]; then
+            aqt install-qt linux android 6.8.3 android_arm64_v8a -O "$W/qt" -m qt5compat
           fi
           echo "== Qt layout =="
-          find "$W/qt" -maxdepth 3 -type d | head -20 || true
-          echo "host moc: $(find "$QT_HOST" -maxdepth 3 -name moc | head -2 || true)"
-          echo "host lrelease: $(find "$QT_HOST" -maxdepth 3 -name lrelease | head -2 || true)"
-          echo "host qhelpgenerator: $(find "$QT_HOST" -maxdepth 3 -name qhelpgenerator | head -2 || true)"
+          find "$W/qt" -maxdepth 2 -type d | head -10 || true
+          echo "host moc: $(find "$QT_HOST" -maxdepth 3 -name moc | head -1 || true)"
+          echo "host uic: $(find "$QT_HOST" -maxdepth 3 -name uic | head -1 || true)"
+          echo "host lrelease: $(find "$QT_HOST" -maxdepth 3 -name lrelease | head -1 || true)"
+          echo "host qhelpgenerator: $(find "$QT_HOST" -maxdepth 3 -name qhelpgenerator | head -1 || true)"
           echo "android QtCore5Compat: $(ls -d "$QT_ANDROID/include/QtCore5Compat" 2>/dev/null || echo MISSING)"
           echo "android QtHelp: $(ls -d "$QT_ANDROID/include/QtHelp" 2>/dev/null || echo MISSING)"
           echo "android Qt6 libs: $(ls "$QT_ANDROID"/lib/libQt6*_arm64-v8a.so 2>/dev/null | wc -l)"
+          echo "android Core5Compat lib: $(ls "$QT_ANDROID"/lib/libQt6Core5Compat* 2>/dev/null || echo MISSING)"
           find "$QT_ANDROID" -maxdepth 5 -name "libplugins_platforms*" | head -5 || true
           ls "$QT_ANDROID/src/android/java/src" 2>/dev/null | head -5 || echo "no src/android/java/src in android kit"
 

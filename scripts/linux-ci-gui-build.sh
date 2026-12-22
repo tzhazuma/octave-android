@@ -39,7 +39,13 @@ export QT_ANDROID="$QT" QT_HOST="$QTH" QT_ANDROID_DIR="$QT"
 GL4ES="${GL4ES_DIR:-$SRC/gl4es}"
 export GL4ES_DIR="$GL4ES"
 FLANG_HOST="$ROOT/flang-host"
-export FLANG_BIN="${FLANG_BIN:-$FLANG_HOST/bin/flang-new}"
+if [ -z "${FLANG_BIN:-}" ]; then
+  for _fb in "$FLANG_HOST/bin/flang-new" "$(command -v flang-new-21 || true)" "$(command -v flang-new-20 || true)" \
+             "$(command -v flang-new-19 || true)" "$(command -v flang-new-18 || true)" "$(command -v flang-new || true)"; do
+    if [ -n "$_fb" ] && [ -x "$_fb" ] && "$_fb" --version >/dev/null 2>&1; then FLANG_BIN="$_fb"; break; fi
+  done
+fi
+export FLANG_BIN="${FLANG_BIN:-flang-new}"
 export FLANG_RT_DIR="${FLANG_RT_DIR:-$DL/flang-r30/build-aarch64-install}"
 if [ -f "$FLANG_RT_DIR/libflang_rt.runtime.a" ]; then
   export FLANG_RT_LIB="$FLANG_RT_DIR/libflang_rt.runtime.a"
@@ -142,38 +148,14 @@ stage_fetch() {
     bash "$REPO_DIR/scripts/fetch_flang_runtime.sh"
   fi
 
-  # Termux host flang (matches the r30 runtime exactly). Fallback: LLVM release.
-  if [ ! -x "$FLANG_HOST/bin/flang-new" ]; then
-    mkdir -p "$FLANG_HOST"
-    fetch "https://github.com/termux/ndk-toolchain-clang-with-flang/releases/download/r30/package-flang-host.tar.bz2" \
-      "package-flang-host.tar.bz2" "bc4f9f54183273ddc2b4f927416b9af939000b0923a0db997366dcf4fc2e334e"
-    tar -xjf "$DL/package-flang-host.tar.bz2" -C "$FLANG_HOST" --strip-components=1
+  # Host flang: the workflow installs Ubuntu's flang-21 (LLVM 21), the same
+  # major version Termux's r30 runtime (libflang_rt.runtime.a) was built from.
+  if ! "$FLANG_BIN" --version >/dev/null 2>&1; then
+    echo "HOST FLANG unusable: FLANG_BIN=$FLANG_BIN"
+    command -v flang-new-21 flang-new-20 flang-new-19 flang-new-18 flang-new || true
+    exit 1
   fi
-  if ! "$FLANG_HOST/bin/flang-new" --version >/dev/null 2>&1; then
-    stage_progress "Termux host flang did not run; wrapping with LD_LIBRARY_PATH or falling back to LLVM"
-    if [ -x "$FLANG_HOST/bin/flang-new.real" ] || mv "$FLANG_HOST/bin/flang-new" "$FLANG_HOST/bin/flang-new.real"; then
-      cat > "$FLANG_HOST/bin/flang-new" <<'WRAPEOF'
-#!/usr/bin/env bash
-H="$(cd "$(dirname "$0")/.." && pwd)"
-export LD_LIBRARY_PATH="$H/lib:$H/lib/x86_64-unknown-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-exec "$H/bin/flang-new.real" "$@"
-WRAPEOF
-      chmod +x "$FLANG_HOST/bin/flang-new"
-    fi
-  fi
-  if ! "$FLANG_HOST/bin/flang-new" --version >/dev/null 2>&1; then
-    stage_progress "Host flang still unusable; downloading LLVM 20.1.8 release"
-    fetch "https://github.com/llvm/llvm-project/releases/download/llvmorg-20.1.8/clang+llvm-20.1.8-x86_64-linux-gnu-ubuntu-24.04.tar.xz" \
-      "llvm20.tar.xz"
-    if [ ! -d "$ROOT/llvm20" ]; then
-      mkdir -p "$ROOT/llvm20"
-      tar -xJf "$DL/llvm20.tar.xz" -C "$ROOT/llvm20" --strip-components=1
-    fi
-    mkdir -p "$FLANG_HOST/bin"
-    ln -sf "$ROOT/llvm20/bin/flang-new" "$FLANG_HOST/bin/flang-new"
-  fi
-  echo "HOST FLANG: $("$FLANG_HOST/bin/flang-new" --version 2>&1 | head -4)"
-  cp -f "$FLANG_HOST/bin/flang-new" /dev/null 2>/dev/null || true
+  echo "HOST FLANG ($FLANG_BIN): $("$FLANG_BIN" --version 2>&1 | head -4)"
 
   # NetBSD complex math sources (same files Termux's libandroid-complex-math ships).
   # The files #include "../src/namespace.h"; in Termux's repo that is an empty placeholder.
