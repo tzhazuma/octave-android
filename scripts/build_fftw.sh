@@ -11,7 +11,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 VERSION=3.3.10
 SRC="$OCTAVE_ANDROID_ROOT/src/fftw-$VERSION"
 PFX="$PREFIX_ARM64/fftw"
-JOBS="$(sysctl -n hw.ncpu)"
+JOBS="${JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || nproc)}"
 
 [ -d "$SRC" ] || { echo "missing source: $SRC"; exit 1; }
 

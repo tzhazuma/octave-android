@@ -32,7 +32,7 @@ MODE="${OPENBLAS_MODE:-clapack}"
 SRC="${OPENBLAS_SRC:-$OCTAVE_ANDROID_ROOT/src/OpenBLAS-$VERSION}"
 PFX="$PREFIX_ARM64/openblas"
 LOG="$OCTAVE_ANDROID_ROOT/logs/openblas_${MODE}_make.log"
-JOBS="$(sysctl -n hw.ncpu)"
+JOBS="${JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || nproc)}"
 
 # TARGET: ARMV8 is the portable baseline (one binary runs on any armv8-a).
 # Device here is MediaTek MT8799 (Cortex-X4 + Cortex-A720, SVE2). Moving to a

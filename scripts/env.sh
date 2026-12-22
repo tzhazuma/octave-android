@@ -11,8 +11,17 @@
 export OCTAVE_ANDROID_ROOT="${OCTAVE_ANDROID_ROOT:-$HOME/octave-android}"
 
 # --- Android NDK -------------------------------------------------------------
-export ANDROID_NDK_ROOT="${ANDROID_NDK_ROOT:-$HOME/Library/Android/sdk/ndk/28.2.13676358}"
-NDK_HOST_TAG="darwin-x86_64"          # universal binary; correct on arm64 macOS too
+if [ -z "${ANDROID_NDK_ROOT:-}" ]; then
+  if [ -n "${ANDROID_NDK_HOME:-}" ]; then
+    ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+  elif [ -d "$HOME/Library/Android/sdk/ndk/28.2.13676358" ]; then
+    ANDROID_NDK_ROOT="$HOME/Library/Android/sdk/ndk/28.2.13676358"
+  else
+    ANDROID_NDK_ROOT="${ANDROID_HOME:-$HOME/android-sdk}/ndk/28.2.13676358"
+  fi
+fi
+export ANDROID_NDK_ROOT
+if [ "$(uname -s)" = "Darwin" ]; then NDK_HOST_TAG="darwin-x86_64"; else NDK_HOST_TAG="linux-x86_64"; fi
 export NDK_BIN="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/$NDK_HOST_TAG/bin"
 
 export ANDROID_API="${ANDROID_API:-24}"
@@ -26,8 +35,14 @@ export READELF="$NDK_BIN/llvm-readelf"
 export NM="$NDK_BIN/llvm-nm"
 
 # --- host toolchain (for build-time helpers such as OpenBLAS getarch) --------
-export HOSTCC="/usr/bin/clang"        # Apple clang; NOT the ATfE one
-export HOSTCXX="/usr/bin/clang++"
+if [ -z "${HOSTCC:-}" ]; then
+  if [ -x /usr/bin/clang ]; then HOSTCC=/usr/bin/clang; else HOSTCC=cc; fi
+fi
+export HOSTCC
+if [ -z "${HOSTCXX:-}" ]; then
+  if [ -x /usr/bin/clang++ ]; then HOSTCXX=/usr/bin/clang++; else HOSTCXX=c++; fi
+fi
+export HOSTCXX
 
 # --- Android 16 / 16 KiB page size ------------------------------------------
 export ANDROID_LDFLAGS="-Wl,-z,max-page-size=16384"
@@ -40,7 +55,12 @@ export PREFIX_ARM64="$OCTAVE_ANDROID_ROOT/prefix/arm64-v8a"
 #   flang-new --target=aarch64-linux-android<API>
 # The aarch64 Fortran *runtime* is a prebuilt from Termux's
 # ndk-toolchain-clang-with-flang (r30) release -- see scripts/fetch_flang_runtime.sh
-export FLANG_BIN="${FLANG_BIN:-/opt/homebrew/opt/flang/bin/flang-new}"
+if [ -z "${FLANG_BIN:-}" ]; then
+  if [ -x /opt/homebrew/opt/flang/bin/flang-new ]; then FLANG_BIN=/opt/homebrew/opt/flang/bin/flang-new;
+  elif command -v flang-new >/dev/null 2>&1; then FLANG_BIN="$(command -v flang-new)";
+  else FLANG_BIN="flang-new"; fi
+fi
+export FLANG_BIN
 export FLANG_RT_DIR="${FLANG_RT_DIR:-$OCTAVE_ANDROID_ROOT/downloads/flang-r30/build-aarch64-install}"
 export FLANG_RT_LIB="$FLANG_RT_DIR/libflang_rt.runtime.a"
 

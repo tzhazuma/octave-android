@@ -1,0 +1,83 @@
+name: Cross-build Linux NDK deps and verify patches
+
+on:
+  workflow_dispatch:
+    inputs:
+      octave_version:
+        description: "GNU Octave version to verify patches against"
+        type: string
+        default: "11.3.0"
+      tag:
+        description: "Release tag for cross-built FFTW/OpenBLAS dependency package"
+        type: string
+        default: "deps-ndk-20261222"
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: octave-deps-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install NDK 28.2.13676358
+        run: |
+          set -euo pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "build-tools;36.0.0" >/dev/null
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Build FFTW + OpenBLAS and check patches
+        env:
+          OCTAVE_VERSION: ${{ inputs.octave_version }}
+        run: |
+          set -euo pipefail
+          chmod +x scripts/ci-cross-build.sh
+          OUT_LINE=$(bash scripts/ci-cross-build.sh | tail -1)
+          echo "DIST_DIR=$OUT_LINE" >> "$GITHUB_ENV"
+
+      - name: Publish dependency package release and update report issue
+        run: |
+          set -euo pipefail
+          DIST="$DIST_DIR"
+          ls -lh "$DIST"
+          TAG="${{ inputs.tag }}"
+          if ! gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "${{ github.repository }}" --target "$GITHUB_SHA" \
+              --title "Octave deps (FFTW 3.3.10 + OpenBLAS 0.3.34) cross-built on Linux NDK r28" \
+              --notes "Real Linux NDK cross-compilation of FFTW 3.3.10 and OpenBLAS 0.3.34 (C_LAPACK=1 pure-C LAPACK, AArch64, 16 KiB page aligned). Includes patch check report against GNU Octave ${{ inputs.octave_version }} and gnuplot 6.0.0. Full Octave Qt GUI APK is NOT rebuilt by this workflow; see STATUS.md."
+          fi
+          gh release upload "$TAG" -R "${{ github.repository }}" \
+            "$DIST/octave-${{ inputs.octave_version }}-deps-fftw-openblas-arm64-ndk28.tar.gz" \
+            "$DIST/SHA256SUMS.txt" "$DIST/octave-ci-report.md" --clobber
+
+          # Update or create ONE persistent issue with the report body
+          gh label create upstream-build-report -R "${{ github.repository }}" --color 0e8a16 --force >/dev/null 2>&1 || true
+          BODY=$(cat "$DIST/octave-ci-report.md")
+          NUM=$(gh issue list -R "${{ github.repository }}" --label upstream-build-report --state open --limit 20 --json number,title --jq '[.[] | select(.title=="[Upstream] Octave NDK 依赖构建与补丁核对报告")][0].number // empty')
+          if [ -n "$NUM" ]; then
+            gh issue edit "$NUM" -R "${{ github.repository }}" --body-file "$DIST/octave-ci-report.md" >/dev/null
+          else
+            gh issue create -R "${{ github.repository }}" --title "[Upstream] Octave NDK 依赖构建与补丁核对报告" \
+              --label upstream-build-report --body-file "$DIST/octave-ci-report.md" >/dev/null
+          fi
+          gh issue list -R "${{ github.repository }}" --label upstream-build-report --limit 1 --json number,url
+
+      - name: Upload report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: octave-ci-report
+          path: _octave-ci-work/dist/octave-ci-report.md
+          if-no-files-found: ignore

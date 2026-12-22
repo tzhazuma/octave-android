@@ -156,3 +156,14 @@ object and relinks, which takes seconds.
 * Startup logs `/system/xbin/gnuplot: Permission denied`. gnuplot ships as `libgnuplot.so` in
   `nativeLibraryDir`; the GUI's plotting path still looks on `PATH`.
 * The window renders as a narrow letterboxed column. That is layout, not function.
+
+## Linux / WSL NDK cross-build (added 2026-12-22)
+
+`scripts/env.sh` auto-detects NDK host prebuilt tag (`darwin-x86_64` on macOS, `linux-x86_64` on Linux) and honors `ANDROID_NDK_ROOT` / `ANDROID_NDK_HOME` / `ANDROID_HOME` overrides. On Linux with JDK/NDK r28.2 installed:
+
+```sh
+export OCTAVE_ANDROID_ROOT=/path/to/workdir   # must contain src/fftw-3.3.10 and src/OpenBLAS-0.3.34
+scripts/ci-cross-build.sh                     # cross-builds FFTW + OpenBLAS (C_LAPACK=1) and checks patches
+```
+
+CI run: `.github/workflows/cross-build-deps.yml` (manual dispatch) cross-compiles FFTW 3.3.10 + OpenBLAS 0.3.34 on `ubuntu-latest` with NDK 28.2 and publishes the dependency tarball plus a patch-verification report. Full Qt GUI APK rebuild is a separate multi-hour cross-prefix build and is not claimed by that workflow.
