@@ -26,6 +26,8 @@ export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"
 export ANDROID_NDK_ROOT="${ANDROID_NDK_ROOT:-$ANDROID_HOME/ndk/28.2.13676358}"
 export ANDROID_NDK_HOME="$ANDROID_NDK_ROOT"
 . "$REPO_DIR/scripts/env.sh"
+TC="$(cd "$NDK_BIN/.." && pwd)"
+export TC
 export JOBS="${JOBS:-$(nproc)}"
 export PATH="$NDK_BIN:$PATH"
 
