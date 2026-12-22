@@ -116,39 +116,8 @@ jobs:
           find "$QT_ANDROID" -maxdepth 5 -name "libplugins_platforms*" | head -5 || true
           ls "$QT_ANDROID/src/android/java/src" 2>/dev/null | head -5 || echo "no src/android/java/src in android kit"
 
-      - name: Maven Central mirror init script
-        run: |
-          mkdir -p "$HOME/.gradle/init.d"
-          cat > "$HOME/.gradle/init.d/maven-mirror.gradle" <<'GRADLE_EOF'
-          settingsEvaluated { settings ->
-              settings.pluginManagement.repositories {
-                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
-                  google()
-                  mavenCentral()
-              }
-              try {
-                  settings.dependencyResolutionManagement.repositories {
-                      maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
-                      google()
-                      mavenCentral()
-                  }
-              } catch (Exception ignored) {
-              }
-          }
-          allprojects {
-              buildscript {
-                  repositories {
-                      maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
-                      google()
-                  }
-              }
-              repositories {
-                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
-                  google()
-              }
-          }
-          GRADLE_EOF
-          cat "$HOME/.gradle/init.d/maven-mirror.gradle" | head -5
+      - name: Gradle mirror note
+        run: echo "Maven Central Google hosted mirror is configured first in android-gui-app/settings.gradle (no ~/.gradle init script: it conflicts with RepositoriesMode.FAIL_ON_PROJECT_REPOS)"
 
       - name: Create/find ci-progress issue and start heartbeat
         run: |

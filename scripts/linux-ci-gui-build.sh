@@ -645,6 +645,8 @@ stage_package() {
 
   stage_progress "Linking libOctaveGui_arm64-v8a.so"
   link_octave_gui
+  mkdir -p "$REPO_DIR/android-gui-app/jniLibs/arm64-v8a"
+  cp -f "$ROOT/dist/libOctaveGui_arm64-v8a.so" "$REPO_DIR/android-gui-app/jniLibs/arm64-v8a/"
 
   stage_progress "Staging APK assets and jniLibs"
   local APP="$REPO_DIR/android-gui-app"
