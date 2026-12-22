@@ -93,7 +93,7 @@ fi
 NDK_PREB="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin"
 READELF="$NDK_PREB/llvm-readelf"
 FFTW_SO=$(find "$WORK/prefix/arm64-v8a/fftw/lib" -maxdepth 1 -name 'libfftw3.so*' ! -type l | head -1)
-BLAS_SO=$(find "$WORK/prefix/arm64-v8a/openblas/lib" -maxdepth 1 -name 'libopenblas.so*' ! -type l | head -1)
+BLAS_SO=$(find "$WORK/prefix/arm64-v8a/openblas/lib" "$WORK/src/OpenBLAS-0.3.34" -maxdepth 1 -type f -name 'libopenblas*.so*' 2>/dev/null | head -1)
 [ -f "$FFTW_SO" ] || { echo "FFTW .so missing"; exit 1; }
 [ -f "$BLAS_SO" ] || { echo "OpenBLAS .so missing"; exit 1; }
 

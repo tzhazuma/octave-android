@@ -80,5 +80,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: octave-ci-report
-          path: _octave-ci-work/dist/octave-ci-report.md
+          path: |
+            octave-ci-report.md
+            _octave-ci-work/dist/octave-ci-report.md
+            _octave-ci-work/logs/*.log
           if-no-files-found: ignore
