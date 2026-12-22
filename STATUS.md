@@ -1935,3 +1935,12 @@ after add: tab count=1 inner_visible=1 inner_size=550x537 tab_visible=1 tab_size
 ### release
 
 `Octave-GUI-0.2.0-android-arm64.apk`（194 MB）已上传，真机验证编辑器可用。
+
+## 2026-12-22 Linux NDK 依赖交叉编译与补丁核对（cloud run 已验证）
+
+- 脚本可移植性：`scripts/env.sh` 自动识别 NDK prebuilt host tag（Linux `linux-x86_64`、macOS `darwin-x86_64`），支持 `ANDROID_NDK_ROOT`/`ANDROID_NDK_HOME` 与 `HOSTCC` 覆盖，`FLANG_BIN` 自动回退；`build_fftw.sh`、`build_openblas.sh` 的 `JOBS` 不再依赖 macOS `sysctl`。
+- **真实 Linux NDK 交叉编译产物**（`ubuntu-latest` + NDK 28.2.13676358）已发布到 Release `deps-ndk-20261222`：https://github.com/tzhazuma/octave-android/releases/tag/deps-ndk-20261222
+  - 包：`octave-11.3.0-deps-fftw-openblas-arm64-ndk28.tar.gz`（约 12.0 MB，含 `SHA256SUMS.txt` 与报告）。
+  - FFTW `libfftw3.so`（849,240 B）与 OpenBLAS `libopenblas_armv8p-r0.3.34.so`（12,261,704 B，`C_LAPACK=1` 纯 C LAPACK）均验证为 `Machine: AArch64`，`NEEDED` 仅 `libm.so` / `libdl.so` / `libc.so`（纯 bionic）。
+- 补丁核对：上游 GNU Octave FTP 最新稳定版仍为 **11.3.0**（版本号与现有移植一致），`octave-android-gles-surface-format.patch` 在 Octave 11.3.0 干净适用；`gnuplot-android.patch` 原有 hunk 计数笔误（`-228,7/+228,11` 应为 `-228,6/+228,9`）已修正并在 gnuplot 6.0.0 源码本地 `git apply --check` 通过。
+- 完整 Octave Qt GUI APK 本轮**未重编**（仍需交叉 Qt 前缀、flang 运行时与多小时链接）；现有 `v0.2.0` 等 Release 仍是上次真机验证构建，未覆盖旧资产。Octave、gnuplot、Termux、ArtCraft 各上游均已纳入 `tzhazuma/android-ports` 每日跟踪。

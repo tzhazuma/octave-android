@@ -1,6 +1,6 @@
 --- a/src/plot.c
 +++ b/src/plot.c
-@@ -228,7 +228,11 @@
+@@ -228,6 +228,9 @@
  /* make sure that we really have revoked root access, this might happen if
     gnuplot is compiled without vga support but is installed suid by mistake */
 -#ifdef __linux__
