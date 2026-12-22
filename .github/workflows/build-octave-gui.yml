@@ -117,7 +117,7 @@ jobs:
           ls "$QT_ANDROID/src/android/java/src" 2>/dev/null | head -5 || echo "no src/android/java/src in android kit"
 
       - name: Gradle mirror note
-        run: echo "Maven Central Google hosted mirror is configured first in android-gui-app/settings.gradle (no ~/.gradle init script: it conflicts with RepositoriesMode.FAIL_ON_PROJECT_REPOS)"
+        run: echo "Maven Central mirror is configured first in android-gui-app/settings.gradle"
 
       - name: Create/find ci-progress issue and start heartbeat
         run: |
