@@ -175,15 +175,17 @@ WRAPEOF
   echo "HOST FLANG: $("$FLANG_HOST/bin/flang-new" --version 2>&1 | head -4)"
   cp -f "$FLANG_HOST/bin/flang-new" /dev/null 2>/dev/null || true
 
-  # NetBSD complex math sources (same files Termux's libandroid-complex-math ships)
-  mkdir -p "$SRC/netbsd-complex"
+  # NetBSD complex math sources (same files Termux's libandroid-complex-math ships).
+  # The files #include "../src/namespace.h"; in Termux's repo that is an empty placeholder.
+  mkdir -p "$SRC/netbsd-complex/complex" "$SRC/netbsd-complex/src"
+  : > "$SRC/netbsd-complex/src/namespace.h"
   local cf base
   for cf in cacoshl.c cacosl.c casinhl.c casinl.c catanhl.c catanl.c ccoshl.c ccosl.c \
             cephes_subrl.c cephes_subrl.h cexpl.c clog.c clogf.c clogl.c cpow.c cpowf.c cpowl.c \
             csinhl.c csinl.c ctanhl.c ctanl.c; do
-    if [ ! -s "$SRC/netbsd-complex/$cf" ]; then
+    if [ ! -s "$SRC/netbsd-complex/complex/$cf" ]; then
       curl -fL --retry 5 --retry-delay 3 --connect-timeout 30 --max-time 120 \
-        -o "$SRC/netbsd-complex/$cf" \
+        -o "$SRC/netbsd-complex/complex/$cf" \
         "https://raw.githubusercontent.com/termux/termux-packages/master/packages/libandroid-complex-math/upstream-netbsd/lib/libm/complex/$cf" \
         || { echo "failed to fetch complex math file $cf"; exit 1; }
     fi
@@ -305,7 +307,9 @@ build_fastfloat() {
 }
 
 build_complexmath() {
-  cd "$SRC/netbsd-complex"
+  cd "$SRC/netbsd-complex/complex"
+  mkdir -p "$SRC/netbsd-complex/src"
+  : > "$SRC/netbsd-complex/src/namespace.h"
   rm -f ./*.o libandroid-complex-math.*
   local f
   for f in *.c; do
@@ -807,7 +811,7 @@ run_stage() {
   STAGE="$s"
   local log="$LOGS/stage_${s}.log"
   set +e
-  "stage_${s}" 2>&1 | tee "$log"
+  ( set -eEuo pipefail; "stage_${s}" ) 2>&1 | tee "$log"
   local rc=${PIPESTATUS[0]}
   set -e
   return $rc
