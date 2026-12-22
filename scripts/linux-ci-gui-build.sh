@@ -224,6 +224,7 @@ stage_fetch() {
 # deps
 # ============================================================================
 build_zlib() {
+  if [ -f "$P/zlib/lib/libz.a" ]; then echo "[zlib] cached"; return 0; fi
   cd "$SRC/zlib-1.3.1"
   CHOST=aarch64-linux-android CC="$CC_TARGET" CFLAGS="-O2 -fPIC -D_FORTIFY_SOURCE=2" \
     LDFLAGS="$ANDROID_LDFLAGS" ./configure --prefix="$P/zlib" --static > "$LOGS/dep_zlib_cfg.log" 2>&1
@@ -235,6 +236,7 @@ build_zlib() {
 }
 
 build_pcre2() {
+  if [ -f "$P/pcre2/lib/libpcre2.a" ]; then echo "[pcre2] cached"; return 0; fi
   cd "$SRC/pcre2-10.44"
   CC="$CC_TARGET" CFLAGS="-O2 -fPIC" LDFLAGS="$ANDROID_LDFLAGS" \
     ./configure --host=aarch64-linux-android --prefix="$P/pcre2" \
@@ -249,6 +251,7 @@ build_pcre2() {
 }
 
 build_qhull() {
+  if [ -f "$P/qhull/lib/libqhull_r.a" ]; then echo "[qhull] cached"; return 0; fi
   rm -rf "$SRC/qhull-8.0.2/build-android"
   cmake -S "$SRC/qhull-8.0.2" -B "$SRC/qhull-8.0.2/build-android" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake" \
@@ -258,11 +261,13 @@ build_qhull() {
     -DCMAKE_C_FLAGS="-O2 -fPIC" > "$LOGS/dep_qhull_cfg.log" 2>&1 || { echo "qhull cmake configure failed"; tail -30 "$LOGS/dep_qhull_cfg.log"; return 1; }
   cmake --build "$SRC/qhull-8.0.2/build-android" -j"$JOBS" > "$LOGS/dep_qhull_make.log" 2>&1 || { echo "qhull cmake build failed"; tail -30 "$LOGS/dep_qhull_make.log"; return 1; }
   cmake --install "$SRC/qhull-8.0.2/build-android" >> "$LOGS/dep_qhull_make.log" 2>&1 || { echo "qhull cmake install failed"; tail -30 "$LOGS/dep_qhull_make.log"; return 1; }
+  [ -f "$P/qhull/lib/libqhull_r.a" ] || cp -f "$P/qhull/lib/libqhullstatic_r.a" "$P/qhull/lib/libqhull_r.a"
   ls "$P/qhull/lib/"*.a >/dev/null
   echo "[qhull] OK $(ls "$P/qhull/lib")"
 }
 
 build_glpk() {
+  if [ -f "$P/glpk/lib/libglpk.a" ]; then echo "[glpk] cached"; return 0; fi
   cd "$SRC/glpk-5.0"
   CC="$CC_TARGET" CFLAGS="-O2 -fPIC -D_FORTIFY_SOURCE=2" LDFLAGS="$ANDROID_LDFLAGS" \
     ./configure --host=aarch64-linux-android --prefix="$P/glpk" \
@@ -274,6 +279,7 @@ build_glpk() {
 }
 
 build_libiconv() {
+  if [ -e "$P/libiconv/lib/libiconv.so" ]; then echo "[libiconv] cached"; return 0; fi
   cd "$SRC/libiconv-1.17"
   CC="$CC_TARGET" CFLAGS="-O2 -fPIC" LDFLAGS="$ANDROID_LDFLAGS" \
     ./configure --host=aarch64-linux-android --prefix="$P/libiconv" \
@@ -285,6 +291,7 @@ build_libiconv() {
 }
 
 build_fastfloat() {
+  if [ -f "$P/fastfloat/include/fast_float/fast_float.h" ]; then echo "[fastfloat] cached"; return 0; fi
   mkdir -p "$P/fastfloat/include"
   cp -R "$SRC/fast_float-6.1.6/include/fast_float" "$P/fastfloat/include/"
   ls "$P/fastfloat/include/fast_float/fast_float.h" >/dev/null
@@ -292,6 +299,7 @@ build_fastfloat() {
 }
 
 build_complexmath() {
+  if [ -f "$P/complexmath/lib/libandroid-complex-math.so" ]; then echo "[complexmath] cached"; return 0; fi
   cd "$SRC/netbsd-complex/complex"
   mkdir -p "$SRC/netbsd-complex/src"
   : > "$SRC/netbsd-complex/src/namespace.h"
@@ -311,6 +319,7 @@ build_complexmath() {
 }
 
 build_gl4es() {
+  if [ -f "$GL4ES/lib/libGL.so" ]; then echo "[gl4es] cached"; return 0; fi
   cd "$GL4ES"
   # libGL.so.1 is never extracted by Android's packager; Qt/Octave link -lGL.
   sed -i 's/SUFFIX "\.so\.1"/SUFFIX ".so"/' src/CMakeLists.txt
@@ -329,6 +338,7 @@ build_gl4es() {
 }
 
 build_glu() {
+  if [ -f "$P/glu/lib/libGLU.so" ]; then echo "[glu] cached"; return 0; fi
   mkdir -p "$P/glu/lib" "$P/glu/include/GL"
   cp -f "$REPO_DIR/scripts/linux/glu-stub/GL/glu.h" "$P/glu/include/GL/glu.h"
   "$CC_TARGET" -O2 -fPIC -shared -Wl,-soname,libGLU.so -Wl,-z,max-page-size=16384 \
@@ -339,6 +349,7 @@ build_glu() {
 }
 
 build_shim() {
+  if [ -f "$P/atomic-shim/lib/libatomic-shim.so" ]; then echo "[atomic-shim] cached"; return 0; fi
   mkdir -p "$P/atomic-shim/lib"
   "$CC_TARGET" -O2 -fPIC -mno-outline-atomics -fno-builtin -shared \
     -Wl,-soname,libatomic-shim.so -Wl,-z,max-page-size=16384 \
@@ -348,12 +359,14 @@ build_shim() {
 }
 
 build_fftw() {
+  if [ -f "$P/fftw/lib/libfftw3.so" ] && [ -f "$P/fftw/lib/libfftw3f.so" ] && [ -f "$P/fftw/lib/libfftw3_threads.so" ] && [ -f "$P/fftw/lib/libfftw3f_threads.so" ]; then echo "[fftw] cached"; return 0; fi
   rm -f "$LOGS/fftw_configure.log" "$LOGS/fftw_make.log" "$LOGS/fftw_install.log"
   JOBS="$JOBS" bash "$REPO_DIR/scripts/build_fftw.sh" >> "$LOGS/dep_fftw_script.log" 2>&1
   echo "[fftw] OK $(ls "$P/fftw/lib"/*.so | wc -l) libs"
 }
 
 build_openblas() {
+  if [ -e "$P/openblas/lib/libopenblas.so" ] || ls "$P/openblas/lib"/libopenblas*.so* >/dev/null 2>&1; then echo "[openblas] cached"; return 0; fi
   rm -f "$LOGS/openblas_clapack_make.log"
   OPENBLAS_MODE=clapack JOBS="$JOBS" bash "$REPO_DIR/scripts/build_openblas.sh" >> "$LOGS/dep_openblas_script.log" 2>&1
   mkdir -p "$P/openblas/lib" "$P/openblas/include"
@@ -362,7 +375,10 @@ build_openblas() {
   [ -n "$so" ] || { echo "OpenBLAS .so missing"; tail -40 "$LOGS/openblas_clapack_make.log"; return 1; }
   local dst="$P/openblas/lib/$(basename "$so")"
   if [ "$(readlink -f "$so")" != "$(readlink -f "$dst" 2>/dev/null || true)" ]; then cp -f "$so" "$dst"; fi
-  cp -f "$dst" "$P/openblas/lib/libopenblas.so"
+  if [ ! -e "$P/openblas/lib/libopenblas.so" ]; then
+    rm -f "$P/openblas/lib/libopenblas.so"
+    cp -f "$dst" "$P/openblas/lib/libopenblas.so"
+  fi
   # headers (OpenBLAS install may have placed them under include/)
   if [ ! -f "$P/openblas/include/cblas.h" ] && [ -d "$SRC/OpenBLAS-0.3.34" ]; then
     mkdir -p "$P/openblas/include"
@@ -375,6 +391,7 @@ build_openblas() {
 }
 
 build_gnuplot() {
+  if [ -x "$SRC/gnuplot-${GNUPLOT_VERSION}/src/gnuplot" ]; then echo "[gnuplot] cached"; return 0; fi
   cd "$SRC/gnuplot-${GNUPLOT_VERSION}"
   if ! grep -q 'defined(__ANDROID__)' src/plot.c; then
     patch -p1 < "$REPO_DIR/patches/gnuplot-android.patch" >> "$LOGS/dep_gnuplot_script.log" 2>&1
