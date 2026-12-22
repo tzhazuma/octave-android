@@ -26,7 +26,7 @@ fetch() { # url dest
 fetch "https://ftp.gnu.org/gnu/octave/octave-$OCTAVE_VER.tar.gz" "$WORK/src/octave-$OCTAVE_VER.tar.gz"
 fetch "https://www.fftw.org/fftw-3.3.10.tar.gz" "$WORK/src/fftw-3.3.10.tar.gz"
 fetch "https://github.com/OpenMathLib/OpenBLAS/archive/refs/tags/v0.3.34.tar.gz" "$WORK/src/OpenBLAS-0.3.34.tar.gz"
-fetch "https://ftp.gnu.org/gnu/gnuplot/gnuplot-$GNUplot_VER.tar.gz" "$WORK/src/gnuplot-$GNUplot_VER.tar.gz"
+fetch "https://downloads.sourceforge.net/project/gnuplot/gnuplot/$GNUplot_VER/gnuplot-$GNUplot_VER.tar.gz" "$WORK/src/gnuplot-$GNUplot_VER.tar.gz"
 
 for d in "octave-$OCTAVE_VER" "fftw-3.3.10" "OpenBLAS-0.3.34" "gnuplot-$GNUplot_VER"; do
   if [ ! -d "$WORK/src/$d" ]; then
