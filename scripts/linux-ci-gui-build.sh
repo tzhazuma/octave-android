@@ -326,7 +326,7 @@ build_gl4es() {
   # libGL.so.1 is never extracted by Android's packager; Qt/Octave link -lGL.
   sed -i 's/SUFFIX "\.so\.1"/SUFFIX ".so"/' src/CMakeLists.txt
   # gl4es' glext.h declares glShaderSource with a non-const pointee; Qt's GLES header uses const.
-  sed -i 's/const GLchar\* \*string/const GLchar * const *string/g' include/gl4es/glext.h 2>/dev/null || true
+  sed -i 's/const GLchar\* \*string/const GLchar * const *string/g' include/GL/glext.h 2>/dev/null || true
   rm -rf build-android
   cmake -S . -B build-android -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake" \
@@ -490,9 +490,9 @@ stage_configure() {
 
   # gl4es' glext.h declares glShaderSource with non-const pointee; Qt's GLES header uses const.
   # (Idempotent: the cached gl4es source tree may predate the build-time sed.)
-  if [ -f "$GL4ES/include/gl4es/glext.h" ]; then
-    sed -i 's/const GLchar\* \*string/const GLchar * const *string/g' "$GL4ES/include/gl4es/glext.h"
-    echo "glext glShaderSource decls: $(grep -c 'const GLchar \* const \*string' "$GL4ES/include/gl4es/glext.h")"
+  if [ -f "$GL4ES/include/GL/glext.h" ]; then
+    sed -i 's/const GLchar\* \*string/const GLchar * const *string/g' "$GL4ES/include/GL/glext.h"
+    echo "glext glShaderSource decls: $(grep -c 'const GLchar \* const \*string' "$GL4ES/include/GL/glext.h")"
   fi
 
   export CC="$TC/bin/aarch64-linux-android${ANDROID_API}-clang"
