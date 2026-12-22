@@ -1,0 +1,20 @@
+name: debug apt flang
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install and test flang
+        run: |
+          set -x
+          sudo apt-get update -qq
+          sudo apt-get install -y flang-21 2>&1 | tail -5
+          ls -la /usr/bin/flang* || true
+          file /usr/bin/flang-new-21 || true
+          ldd /usr/bin/flang-new-21 || true
+          /usr/bin/flang-new-21 --version; echo "RC21=$?"
+          apt-cache policy flang-21 flang-20 | head -20 || true
+          dpkg -l | grep -i flang | head -10 || true
