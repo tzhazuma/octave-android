@@ -73,6 +73,9 @@ stage_progress() {
       echo '```'
     fi
   } > "$ROOT/progress.md"
+  if [ -n "${PROGRESS_ISSUE:-}" ] && [ -n "${GH_TOKEN:-${GITHUB_TOKEN:-}}" ] && command -v gh >/dev/null 2>&1; then
+    gh issue edit "$PROGRESS_ISSUE" -R "${GITHUB_REPOSITORY:-tzhazuma/octave-android}" --body-file "$ROOT/progress.md" >/dev/null 2>&1 || true
+  fi
 }
 
 fetch() { # fetch <url> <filename> [sha256-optional]
@@ -357,8 +360,9 @@ build_openblas() {
   local so
   so="$(find "$P/openblas/lib" "$SRC/OpenBLAS-0.3.34" -maxdepth 1 -type f -name 'libopenblas*.so*' 2>/dev/null | head -1 || true)"
   [ -n "$so" ] || { echo "OpenBLAS .so missing"; tail -40 "$LOGS/openblas_clapack_make.log"; return 1; }
-  cp -f "$so" "$P/openblas/lib/$(basename "$so")"
-  cp -f "$so" "$P/openblas/lib/libopenblas.so"
+  local dst="$P/openblas/lib/$(basename "$so")"
+  if [ "$(readlink -f "$so")" != "$(readlink -f "$dst" 2>/dev/null || true)" ]; then cp -f "$so" "$dst"; fi
+  cp -f "$dst" "$P/openblas/lib/libopenblas.so"
   # headers (OpenBLAS install may have placed them under include/)
   if [ ! -f "$P/openblas/include/cblas.h" ] && [ -d "$SRC/OpenBLAS-0.3.34" ]; then
     mkdir -p "$P/openblas/include"
