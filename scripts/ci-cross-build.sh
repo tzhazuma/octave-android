@@ -19,11 +19,12 @@ cd "$HERE"
 echo "==> Downloading sources (octave $OCTAVE_VER, fftw 3.3.10, OpenBLAS 0.3.34, gnuplot $GNUplot_VER)"
 fetch() { # url dest
   if [ ! -s "$2" ]; then
-    curl -fL --retry 5 --retry-all-errors --connect-timeout 20 -o "$2" "$1"
+    # Deliberately no --retry-all-errors: 404 means wrong URL and must fail fast.
+    curl -fL --retry 4 --retry-delay 3 --retry-connrefused --connect-timeout 20 -o "$2" "$1"
   fi
 }
 fetch "https://ftp.gnu.org/gnu/octave/octave-$OCTAVE_VER.tar.gz" "$WORK/src/octave-$OCTAVE_VER.tar.gz"
-fetch "https://ftp.gnu.org/gnu/fftw/fftw-3.3.10.tar.gz" "$WORK/src/fftw-3.3.10.tar.gz"
+fetch "https://www.fftw.org/fftw-3.3.10.tar.gz" "$WORK/src/fftw-3.3.10.tar.gz"
 fetch "https://github.com/OpenMathLib/OpenBLAS/archive/refs/tags/v0.3.34.tar.gz" "$WORK/src/OpenBLAS-0.3.34.tar.gz"
 fetch "https://ftp.gnu.org/gnu/gnuplot/gnuplot-$GNUplot_VER.tar.gz" "$WORK/src/gnuplot-$GNUplot_VER.tar.gz"
 
