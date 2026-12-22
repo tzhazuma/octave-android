@@ -39,7 +39,7 @@ export QT_ANDROID="$QT" QT_HOST="$QTH" QT_ANDROID_DIR="$QT"
 GL4ES="${GL4ES_DIR:-$SRC/gl4es}"
 export GL4ES_DIR="$GL4ES"
 FLANG_HOST="$ROOT/flang-host"
-if [ -z "${FLANG_BIN:-}" ]; then
+if [ -z "${FLANG_BIN:-}" ] || ! command -v "$FLANG_BIN" >/dev/null 2>&1; then
   for _fb in "$FLANG_HOST/bin/flang-new" "$(command -v flang-new-21 || true)" "$(command -v flang-new-20 || true)" \
              "$(command -v flang-new-19 || true)" "$(command -v flang-new-18 || true)" "$(command -v flang-new || true)"; do
     if [ -n "$_fb" ] && [ -x "$_fb" ] && "$_fb" --version >/dev/null 2>&1; then FLANG_BIN="$_fb"; break; fi
