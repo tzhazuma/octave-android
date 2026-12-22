@@ -272,7 +272,7 @@ build_glpk() {
 
 build_libiconv() {
   cd "$SRC/libiconv-1.17"
-  CC="$CC_TARGET" CFLAGS="-O2 -fPIC -D_FORTIFY_SOURCE=2" LDFLAGS="$ANDROID_LDFLAGS" \
+  CC="$CC_TARGET" CFLAGS="-O2 -fPIC" LDFLAGS="$ANDROID_LDFLAGS" \
     ./configure --host=aarch64-linux-android --prefix="$P/libiconv" \
       --enable-shared --enable-static > "$LOGS/dep_libiconv_cfg.log" 2>&1
   make -j"$JOBS" > "$LOGS/dep_libiconv_make.log" 2>&1
