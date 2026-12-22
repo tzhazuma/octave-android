@@ -4,7 +4,7 @@
 # This is THE artifact that unblocks route B: it is the Fortran runtime that a
 # flang-compiled object must be linked against on Android. Termux publishes it
 # prebuilt, so we do NOT need to build LLVM/flang from source (which would need
-# ~40+ GiB and hours; this box has ~15 GiB free).
+# ~40+ GiB and hours).
 #
 # Source: https://github.com/termux/ndk-toolchain-clang-with-flang/releases/tag/r30
 # The sha256 below is the one Termux's own scripts/build/setup/termux_setup_flang.sh
@@ -22,16 +22,22 @@ cd "$DEST"
 
 if [ ! -f "$ASSET" ]; then
   echo "==> downloading $ASSET"
-  curl -L --retry 3 --retry-all-errors -o "$ASSET" "$URL"
+  curl -fL --retry 3 --retry-all-errors -o "$ASSET" "$URL"
 fi
 
 echo "==> verifying sha256 against Termux's pinned value"
-echo "$SHA256  $ASSET" | shasum -a 256 -c -
+if command -v sha256sum >/dev/null 2>&1; then
+  echo "$SHA256  $ASSET" | sha256sum -c -
+else
+  echo "$SHA256  $ASSET" | shasum -a 256 -c -
+fi
 
 echo "==> extracting"
 tar xjf "$ASSET"
 
 RT="$DEST/build-aarch64-install/libflang_rt.runtime.a"
 ls -l "$RT"
-echo "==> archive members: $(NDK_BIN=${NDK_BIN:-$HOME/Library/Android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/darwin-x86_64/bin}; "$NDK_BIN/llvm-ar" t "$RT" | wc -l)"
+if [ -n "${NDK_BIN:-}" ] && [ -x "$NDK_BIN/llvm-ar" ]; then
+  echo "==> archive members: $("$NDK_BIN/llvm-ar" t "$RT" | wc -l)"
+fi
 echo "==> done: $RT"

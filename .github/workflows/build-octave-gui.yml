@@ -1,0 +1,281 @@
+name: Build GNU Octave Qt GUI Android APK (Linux NDK cross-build)
+
+on:
+  workflow_dispatch:
+    inputs:
+      octave_version:
+        description: "GNU Octave upstream version (tarball on ftp.gnu.org)"
+        type: string
+        default: "11.3.0"
+      release_tag:
+        description: "Release tag for the GUI APK"
+        type: string
+        default: "v11.3.0-android"
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: octave-gui-apk-build
+  cancel-in-progress: false
+
+env:
+  OCTAVE_ANDROID_ROOT: ${{ github.workspace }}/_octave-ci-work
+  QT_ANDROID: ${{ github.workspace }}/_octave-ci-work/qt/6.8.3/android_arm64_v8a
+  QT_HOST: ${{ github.workspace }}/_octave-ci-work/qt/6.8.3/gcc_64
+  QT_ANDROID_DIR: ${{ github.workspace }}/_octave-ci-work/qt/6.8.3/android_arm64_v8a
+  JOBS: "4"
+  OCTAVE_VERSION: ${{ inputs.octave_version }}
+  RELEASE_TAG: ${{ inputs.release_tag }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space and add 8 GB swap
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/local/lib/android/sdk/system-images /usr/local/lib/android/sdk/emulator \
+            /opt/ghc /usr/share/dotnet /usr/local/share/boost /opt/microsoft \
+            /usr/local/share/powershell /usr/local/share/chromium /usr/local/lib/node_modules 2>/dev/null || true
+          sudo fallocate -l 8G /mnt/swapfile || sudo dd if=/dev/zero of=/mnt/swapfile bs=1M count=8192
+          sudo chmod 600 /mnt/swapfile
+          sudo mkswap /mnt/swapfile >/dev/null
+          sudo swapon /mnt/swapfile
+          swapon --show || true
+          df -h / /mnt
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install NDK 28.2.13676358, platform 35, build-tools 36
+        run: |
+          set -euo pipefail
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+          "$SDKM" "ndk;28.2.13676358" "platforms;android-35" "build-tools;36.0.0" >/dev/null
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+      - name: Restore build work tree cache
+        id: cache-restore
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ github.workspace }}/_octave-ci-work
+          key: octave-gui-work-${{ github.run_id }}-${{ github.run_attempt }}-start
+          restore-keys: |
+            octave-gui-work-
+
+      - name: Install host tools and Qt 6.8.3 kits (aqtinstall)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build patchelf python3-pip >/dev/null
+          pip install --quiet aqtinstall
+          export PATH="$HOME/.local/bin:$PATH"
+          W="$OCTAVE_ANDROID_ROOT"
+          mkdir -p "$W/qt"
+          export QT_ANDROID="$W/qt/6.8.3/android_arm64_v8a"
+          export QT_HOST="$W/qt/6.8.3/gcc_64"
+          if ! find "$QT_HOST" -maxdepth 3 -name moc -type f 2>/dev/null | grep -q .; then
+            echo "== host Qt modules =="
+            aqt list-qt linux desktop --modules 6.8.3 linux_gcc_64 | tr ' ' '\n' | grep -i -E 'qttools|qt5compat' || true
+            HOST_MODS=$(aqt list-qt linux desktop --modules 6.8.3 linux_gcc_64 | tr ' ' '\n' | grep -E '^qttools$' | tr '\n' ' ' || true)
+            if [ -n "$HOST_MODS" ]; then
+              aqt install-qt linux desktop 6.8.3 linux_gcc_64 -O "$W/qt" --archives qtbase icu -m $HOST_MODS
+            else
+              aqt install-qt linux desktop 6.8.3 linux_gcc_64 -O "$W/qt" --archives qtbase icu
+            fi
+          fi
+          if [ ! -d "$QT_ANDROID/include/QtWidgets" ]; then
+            echo "== android Qt modules =="
+            aqt list-qt linux android --modules 6.8.3 android_arm64_v8a | tr ' ' '\n' | grep -i -E 'qttools|qt5compat' || true
+            AND_MODS=$(aqt list-qt linux android --modules 6.8.3 android_arm64_v8a | tr ' ' '\n' | grep -E '^(qttools|qt5compat)$' | tr '\n' ' ' || true)
+            echo "Installing android modules: [$AND_MODS]"
+            # shellcheck disable=SC2086
+            aqt install-qt linux android 6.8.3 android_arm64_v8a -O "$W/qt" -m $AND_MODS
+          fi
+          echo "== Qt layout =="
+          find "$W/qt" -maxdepth 3 -type d | head -20 || true
+          echo "host moc: $(find "$QT_HOST" -maxdepth 3 -name moc | head -2 || true)"
+          echo "host lrelease: $(find "$QT_HOST" -maxdepth 3 -name lrelease | head -2 || true)"
+          echo "host qhelpgenerator: $(find "$QT_HOST" -maxdepth 3 -name qhelpgenerator | head -2 || true)"
+          echo "android QtCore5Compat: $(ls -d "$QT_ANDROID/include/QtCore5Compat" 2>/dev/null || echo MISSING)"
+          echo "android QtHelp: $(ls -d "$QT_ANDROID/include/QtHelp" 2>/dev/null || echo MISSING)"
+          echo "android Qt6 libs: $(ls "$QT_ANDROID"/lib/libQt6*_arm64-v8a.so 2>/dev/null | wc -l)"
+          find "$QT_ANDROID" -maxdepth 5 -name "libplugins_platforms*" | head -5 || true
+          ls "$QT_ANDROID/src/android/java/src" 2>/dev/null | head -5 || echo "no src/android/java/src in android kit"
+
+      - name: Maven Central mirror init script
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/maven-mirror.gradle" <<'GRADLE_EOF'
+          settingsEvaluated { settings ->
+              settings.pluginManagement.repositories {
+                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                  google()
+                  mavenCentral()
+              }
+              try {
+                  settings.dependencyResolutionManagement.repositories {
+                      maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                      google()
+                      mavenCentral()
+                  }
+              } catch (Exception ignored) {
+              }
+          }
+          allprojects {
+              buildscript {
+                  repositories {
+                      maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                      google()
+                  }
+              }
+              repositories {
+                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                  google()
+              }
+          }
+          GRADLE_EOF
+          cat "$HOME/.gradle/init.d/maven-mirror.gradle" | head -5
+
+      - name: Create/find ci-progress issue and start heartbeat
+        run: |
+          set -euo pipefail
+          mkdir -p "$OCTAVE_ANDROID_ROOT"
+          gh label create ci-progress -R "$GITHUB_REPOSITORY" --color 1d76db --force >/dev/null 2>&1 || true
+          NUM=$(gh issue list -R "$GITHUB_REPOSITORY" --label ci-progress --state open --limit 50 --json number,title --jq '[.[] | select(.title=="[CI] Octave 11.3.0 Qt GUI APK build progress")][0].number // empty')
+          if [ -z "$NUM" ]; then
+            gh issue create -R "$GITHUB_REPOSITORY" --title "[CI] Octave 11.3.0 Qt GUI APK build progress" --label ci-progress \
+              --body "Build starting: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
+            NUM=$(gh issue list -R "$GITHUB_REPOSITORY" --label ci-progress --state open --limit 50 --json number,title --jq '[.[] | select(.title=="[CI] Octave 11.3.0 Qt GUI APK build progress")][0].number // empty')
+          fi
+          echo "PROGRESS_ISSUE=$NUM" >> "$GITHUB_ENV"
+          export PROGRESS_ISSUE="$NUM"
+          echo "$NUM" > "$OCTAVE_ANDROID_ROOT/progress_issue.txt"
+          cat > "$OCTAVE_ANDROID_ROOT/heartbeat.sh" <<'HB'
+          #!/usr/bin/env bash
+          while true; do
+            if [ -s "$OCTAVE_ANDROID_ROOT/progress.md" ] && [ -n "${PROGRESS_ISSUE:-}" ]; then
+              gh issue edit "$PROGRESS_ISSUE" -R "$GITHUB_REPOSITORY" --body-file "$OCTAVE_ANDROID_ROOT/progress.md" >/dev/null 2>&1 || true
+            fi
+            sleep 90
+          done
+          HB
+          chmod +x "$OCTAVE_ANDROID_ROOT/heartbeat.sh"
+          nohup "$OCTAVE_ANDROID_ROOT/heartbeat.sh" >/dev/null 2>&1 &
+          echo "progress issue #$NUM; heartbeat pid $!"
+
+      - name: "Stage 1/5: fetch sources, host flang, Termux patches"
+        run: bash scripts/linux-ci-gui-build.sh fetch
+
+      - name: Cache work tree after fetch
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/_octave-ci-work
+          key: octave-gui-work-${{ github.run_id }}-${{ github.run_attempt }}-fetch
+
+      - name: "Stage 2/5: build C/C++ deps, gl4es, GLU, atomic shim, FFTW, OpenBLAS, gnuplot"
+        run: bash scripts/linux-ci-gui-build.sh deps
+
+      - name: Cache work tree after deps
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/_octave-ci-work
+          key: octave-gui-work-${{ github.run_id }}-${{ github.run_attempt }}-deps
+
+      - name: "Stage 3/5: configure GNU Octave with Qt GUI"
+        run: bash scripts/linux-ci-gui-build.sh configure
+
+      - name: Cache work tree after configure
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/_octave-ci-work
+          key: octave-gui-work-${{ github.run_id }}-${{ github.run_attempt }}-configure
+
+      - name: "Stage 4/5: make -j4 (GNU Octave full build)"
+        run: bash scripts/linux-ci-gui-build.sh make
+
+      - name: Cache work tree after configure + make
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/_octave-ci-work
+          key: octave-gui-work-${{ github.run_id }}-${{ github.run_attempt }}-make
+
+      - name: "Stage 5/5: install, link OctaveGui, stage assets, Gradle APK, verify"
+        run: bash scripts/linux-ci-gui-build.sh package
+
+      - name: Publish GitHub Release, update STATUS.md, finalize progress issue
+        if: success()
+        run: |
+          set -euo pipefail
+          bash scripts/linux-ci-gui-build.sh publish
+          TAG="${RELEASE_TAG:-v11.3.0-android}"
+          APK="$OCTAVE_ANDROID_ROOT/dist/Octave-${OCTAVE_VERSION}-android-arm64.apk"
+          SHA=$(sha256sum "$APK" | awk '{print $1}')
+          SIZE=$(wc -c < "$APK")
+          REL_URL=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json url --jq .url 2>/dev/null || echo "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG")
+          {
+            echo ""
+            echo "## $(date -u +%Y-%m-%d): GNU Octave ${OCTAVE_VERSION} Qt GUI APK built in GitHub Actions (Linux NDK cross-build)"
+            echo ""
+            echo "- Release: ${REL_URL} — asset \`Octave-${OCTAVE_VERSION}-android-arm64.apk\` (${SIZE} bytes, sha256 \`${SHA}\`), package \`org.octave.gui\`, versionName \`${OCTAVE_VERSION}\`, versionCode \`110300\`."
+            echo "- Built by workflow \`.github/workflows/build-octave-gui.yml\` run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}: real cross-compile of upstream GNU Octave ${OCTAVE_VERSION} (ftp.gnu.org tarball) + Qt for Android 6.8.3 GUI on ubuntu-latest with NDK 28.2.13676358, Flang (Termux r30 runtime), OpenBLAS 0.3.34 C_LAPACK, FFTW 3.3.10, gl4es + GLU stub, gnuplot 6.0.0."
+            echo "- QScintilla disabled (\`--without-qscintilla\`, plain editor); release-signed with the Gradle debug-key fallback; verified with aapt2/apksigner/zipalign and APK ZIP inspection; NOT tested on a physical device in this run."
+          } >> STATUS.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add STATUS.md
+          git commit -m "docs: record Octave ${OCTAVE_VERSION} Qt GUI APK CI build (run ${GITHUB_RUN_ID})" || true
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && break || sleep 5
+          done
+          printf '# Octave Qt GUI APK CI progress\n\n- Run: %s/%s/actions/runs/%s\n- Updated (UTC): %s\n- Stage: **publish**\n- Status: DONE — APK released: %s (sha256 `%s`)\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$REL_URL" "$SHA" > "$OCTAVE_ANDROID_ROOT/progress.md"
+          if [ -n "${PROGRESS_ISSUE:-}" ]; then
+            gh issue edit "$PROGRESS_ISSUE" -R "$GITHUB_REPOSITORY" --body-file "$OCTAVE_ANDROID_ROOT/progress.md" >/dev/null 2>&1 || true
+          fi
+          pkill -f heartbeat.sh || true
+
+      - name: Upload APK artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: octave-gui-apk-${{ github.run_id }}
+          path: |
+            _octave-ci-work/dist/*.apk
+            _octave-ci-work/dist/SHA256SUMS.txt
+            _octave-ci-work/dist/badging.txt
+            _octave-ci-work/dist/apksigner.txt
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: octave-gui-ci-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            _octave-ci-work/logs/*.log
+            _octave-ci-work/progress.md
+          if-no-files-found: ignore
+          retention-days: 14

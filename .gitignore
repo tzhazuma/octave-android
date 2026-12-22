@@ -78,3 +78,6 @@ android-app/.gradle/
 **/.gradle/
 build/
 **/build/
+
+# Linux CI cross-build work tree
+_octave-ci-work/
