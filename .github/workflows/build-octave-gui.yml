@@ -81,6 +81,10 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq cmake ninja-build patchelf python3-pip >/dev/null
+          # LLVM 21 flang matches the Termux r30 Fortran runtime; fall back to older LLVM if needed.
+          sudo apt-get install -y -qq flang-21 || sudo apt-get install -y -qq flang-20 || sudo apt-get install -y -qq flang-19 || true
+          which flang-new-21 flang-new-20 flang-new-19 flang-new || true
+          (flang-new-21 --version || flang-new-20 --version || true) 2>/dev/null | head -2 || true
           pip install --quiet aqtinstall
           export PATH="$HOME/.local/bin:$PATH"
           W="$OCTAVE_ANDROID_ROOT"
