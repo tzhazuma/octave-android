@@ -252,9 +252,9 @@ build_qhull() {
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM="android-${ANDROID_API}" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$P/qhull" \
     -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-    -DCMAKE_C_FLAGS="-O2 -fPIC" > "$LOGS/dep_qhull_cfg.log" 2>&1
-  cmake --build "$SRC/qhull-8.0.2/build-android" -j"$JOBS" > "$LOGS/dep_qhull_make.log" 2>&1
-  cmake --install "$SRC/qhull-8.0.2/build-android" >> "$LOGS/dep_qhull_make.log" 2>&1
+    -DCMAKE_C_FLAGS="-O2 -fPIC" > "$LOGS/dep_qhull_cfg.log" 2>&1 || { echo "qhull cmake configure failed"; tail -30 "$LOGS/dep_qhull_cfg.log"; return 1; }
+  cmake --build "$SRC/qhull-8.0.2/build-android" -j"$JOBS" > "$LOGS/dep_qhull_make.log" 2>&1 || { echo "qhull cmake build failed"; tail -30 "$LOGS/dep_qhull_make.log"; return 1; }
+  cmake --install "$SRC/qhull-8.0.2/build-android" >> "$LOGS/dep_qhull_make.log" 2>&1 || { echo "qhull cmake install failed"; tail -30 "$LOGS/dep_qhull_make.log"; return 1; }
   ls "$P/qhull/lib/"*.a >/dev/null
   echo "[qhull] OK $(ls "$P/qhull/lib")"
 }
@@ -795,7 +795,6 @@ run_stage() {
   set +e
   ( set -eEuo pipefail; "stage_${s}" ) 2>&1 | tee "$log"
   local rc=${PIPESTATUS[0]}
-  set -e
   return $rc
 }
 
