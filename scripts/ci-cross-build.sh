@@ -73,10 +73,22 @@ set -e
 } >> "$REPORT"
 
 echo "==> Running scripts/build_fftw.sh"
-bash scripts/build_fftw.sh >> "$WORK/logs/fftw_script.log" 2>&1
+if ! bash scripts/build_fftw.sh >> "$WORK/logs/fftw_script.log" 2>&1; then
+  echo "FFTW SCRIPT FAILED — inner logs:"
+  for f in fftw_script.log fftw_configure.log fftw_make.log fftw_install.log; do
+    [ -f "$WORK/logs/$f" ] && { echo "--- $f ---"; tail -50 "$WORK/logs/$f"; }
+  done
+  exit 1
+fi
 
 echo "==> Running scripts/build_openblas.sh (OPENBLAS_MODE=clapack)"
-OPENBLAS_MODE=clapack bash scripts/build_openblas.sh >> "$WORK/logs/openblas_script.log" 2>&1
+if ! OPENBLAS_MODE=clapack bash scripts/build_openblas.sh >> "$WORK/logs/openblas_script.log" 2>&1; then
+  echo "OPENBLAS SCRIPT FAILED — inner logs:"
+  for f in openblas_script.log openblas_clapack_make.log; do
+    [ -f "$WORK/logs/$f" ] && { echo "--- $f ---"; tail -60 "$WORK/logs/$f"; }
+  done
+  exit 1
+fi
 
 NDK_PREB="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin"
 READELF="$NDK_PREB/llvm-readelf"

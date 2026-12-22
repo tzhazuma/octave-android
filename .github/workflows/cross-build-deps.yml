@@ -44,7 +44,8 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x scripts/ci-cross-build.sh
-          OUT_LINE=$(bash scripts/ci-cross-build.sh | tail -1)
+          bash scripts/ci-cross-build.sh 2>&1 | tee /tmp/ci-cross-out.log
+          OUT_LINE=$(tail -1 /tmp/ci-cross-out.log)
           echo "DIST_DIR=$OUT_LINE" >> "$GITHUB_ENV"
 
       - name: Publish dependency package release and update report issue
